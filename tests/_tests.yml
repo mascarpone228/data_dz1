@@ -1,0 +1,23 @@
+version: 2
+
+data_tests:
+  - name: assert_order_amount_equals_items_sum
+    description: "Сумма заказа в fct_orders равна сумме line_amount его позиций в fct_order_items."
+
+  - name: assert_confirmed_revenue_matches_source
+    description: "Число и сумма подтверждённых покупок в fct_orders совпадают с подсчётом прямо по сырым таблицам orders и payments."
+
+  - name: assert_returned_orders_fully_refunded
+    description: "По возвращённому заказу деньги вернулись полностью: net_paid_amount = 0."
+
+  - name: assert_confirmed_orders_not_overcharged
+    description: >
+      Подтверждённому заказу не списали больше его суммы. Severity: warn.
+      Находит заказ 113: сумма 200, два успешных платежа по 200 — двойное списание.
+      Данные не подгоняем, проблему передаём команде платежей.
+
+  - name: assert_first_purchase_not_before_registration
+    description: "Первая подтверждённая покупка клиента не раньше его регистрации."
+
+  - name: assert_refunds_only_for_returned_orders
+    description: "Возврат допустим только у заказа со статусом returned."

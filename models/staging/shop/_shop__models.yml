@@ -1,8 +1,5 @@
 version: 2
 
-# Задание 3. Описания и тесты staging-моделей.
-# Для stg_shop__orders часть тестов уже есть — допишите остальное по образцу.
-
 models:
   - name: stg_shop__orders
     description: "Заказы из источника: одна строка — один заказ."
@@ -18,6 +15,10 @@ models:
               arguments:
                 to: ref('stg_shop__customers')
                 field: customer_id
+      - name: ordered_at
+        description: "Время оформления заказа."
+      - name: order_date
+        description: "Дата оформления заказа без времени."
       - name: order_status
         description: "Статус заказа. test — тестовые заказы: в источнике они есть, в аналитику не попадают."
         data_tests:
@@ -26,6 +27,8 @@ models:
                 values: ['paid', 'pending', 'returned', 'cancelled', 'test']
       - name: order_amount
         description: "Сумма заказа в рублях после скидок."
+      - name: is_test_order
+        description: "Тестовый заказ (статус test)."
 
   - name: stg_shop__customers
     description: "Клиенты из источника: одна строка — один клиент."
@@ -33,8 +36,14 @@ models:
       - name: customer_id
         description: "Номер клиента."
         data_tests: [unique, not_null]
+      - name: registered_at
+        description: "Время регистрации."
       - name: registration_date
         description: "Дата регистрации без времени."
+      - name: city
+        description: "Город клиента."
+      - name: acquisition_channel
+        description: "Канал привлечения: search, email, organic, social, ads, partner."
 
   - name: stg_shop__order_items
     description: "Позиции заказов: одна строка — один товар в заказе."
@@ -50,6 +59,14 @@ models:
               arguments:
                 to: ref('stg_shop__orders')
                 field: order_id
+      - name: product_id
+        description: "Товар позиции."
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_shop__products')
+                field: product_id
       - name: gross_amount
         description: "Сумма позиции до скидки: количество × цена."
       - name: line_amount
@@ -75,5 +92,38 @@ models:
           - accepted_values:
               arguments:
                 values: ['success', 'failed', 'pending']
+      - name: amount
+        description: "Сумма операции; у возврата отрицательная."
       - name: is_refund
         description: "Возврат: успешная операция с отрицательной суммой."
+
+  - name: stg_shop__products
+    description: "Товары из источника: одна строка — один товар. Категория записана названием."
+    columns:
+      - name: product_id
+        description: "Номер товара."
+        data_tests: [unique, not_null]
+      - name: product_name
+        description: "Название товара."
+      - name: brand
+        description: "Бренд."
+      - name: category_name
+        description: "Название категории товара — самый нижний уровень дерева."
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_shop__product_categories')
+                field: category_name
+
+  - name: stg_shop__product_categories
+    description: "Категории товаров: одна строка — одна категория. Подкатегория ссылается на родителя через parent_category_id."
+    columns:
+      - name: category_id
+        description: "Номер категории."
+        data_tests: [unique, not_null]
+      - name: parent_category_id
+        description: "Родительская категория; пусто у категории верхнего уровня."
+      - name: category_name
+        description: "Название категории."
+        data_tests: [unique, not_null]
