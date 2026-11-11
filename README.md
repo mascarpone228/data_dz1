@@ -6,8 +6,8 @@
 
 ```bash
 docker compose down -v && docker compose up -d
-docker compose logs loader              # ждём строку «Готово»
-docker compose run --rm dbt build       # ERROR=0, WARN=1 (см. «Найденная проблема»)
+docker compose logs loader              
+docker compose run --rm dbt build    
 ```
 
 Документация и граф зависимостей:
