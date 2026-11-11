@@ -1,5 +1,7 @@
 # store_hse — витрины интернет-магазина в Greenplum
 
+**Команда:** Екатерина Осташевич, Кийло Андрей
+
 Аналитический слой по схеме «звезда»: dbt читает сырые таблицы магазина из схемы `raw` в Greenplum (база `dwh`) и строит слои `analytics_staging` → `analytics_intermediate` → `analytics_marts`.
 
 ## Как запустить
