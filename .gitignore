@@ -4,3 +4,14 @@ logs/
 .venv/
 .DS_Store
 .user.yml
+
+# Spark / автопроверки (ДЗ 2): логи и артефакты локальных запусков
+checks.log
+check.log
+*.log
+spark-warehouse/
+metastore_db/
+derby.log
+__pycache__/
+*.pyc
+.ipynb_checkpoints/

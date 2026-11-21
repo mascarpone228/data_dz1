@@ -155,3 +155,28 @@ where n.nspname = 'analytics_marts' and c.relkind = 'r';
 ### Найденная проблема
 
 `assert_confirmed_orders_not_overcharged` даёт `WARN` на заказ **113**: сумма заказа 200, но прошло два успешных платежа по 200 — клиенту списали 400. Данные не исправляем, тест не подгоняем: это реальная ошибка платёжной системы, которую нужно передать команде платежей. Выручка в витринах считается по сумме заказа, поэтому двойное списание её не завышает.
+
+## ДЗ 2. Пайплайн на Spark (PostgreSQL → S3/MinIO)
+
+Код в `spark/` (слои `raw → staging → intermediate → marts`, на каждую таблицу пара `<имя>.py` + `<имя>.sh`) и `spark_check/` (автопроверки). Запускается на стенде практики 7, репозиторий клонируется в `study/store_hse`.
+
+| Таблица | Источник | Загрузка | Партиция |
+|---|---|---|---|
+| `raw/customers`, `raw/products`, `raw/product_categories`, `raw/order_items` | PostgreSQL | полный снимок, `overwrite` | — |
+| `raw/orders` | PostgreSQL | окно `[LOAD_DATE-3; LOAD_DATE)` по `order_created_at`, при пустом приёмнике — полная | `order_created_dt` |
+| `raw/payments` | PostgreSQL | то же по `paid_at` + всегда `paid_at IS NULL` | `paid_dt` (pending → `__HIVE_DEFAULT_PARTITION__`) |
+| `raw/events` | PostgreSQL | окно по `event_time` | `event_dt` |
+| `staging/stg_orders`, `staging/stg_payments` | raw | окно по партициям (+ pending для платежей) | `order_date` / `paid_dt` |
+| `intermediate/int_orders_with_payments` | staging | окно по партициям | `order_date` |
+| `marts/fct_orders` | intermediate | окно по партициям, без тестовых заказов | `order_date` |
+
+Все записи идемпотентны: `mode("overwrite")` + `partitionBy` при `partitionOverwriteMode=dynamic` перезаписывает только партиции окна.
+
+```bash
+# одна таблица
+docker exec ubuntu-vm bash -c 'cd /home/student/study/store_hse/spark/raw/orders && bash orders.sh --load-date 2026-03-05'
+# весь пайплайн + проверки за дату
+docker exec ubuntu-vm bash -c 'cd /home/student/study/store_hse/spark_check && bash run_check.sh --load-date 2026-03-05 --log-file checks.log'
+# за несколько дат (по умолчанию 2026-03-05 2026-03-06)
+docker exec ubuntu-vm bash -c 'bash /home/student/study/store_hse/spark_check/runner.sh'
+```
