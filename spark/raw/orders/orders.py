@@ -1,15 +1,8 @@
-# Задача 1.2. raw/orders - инкремент по дате создания заказа.
-#
-# Данные в PostgreSQL могут меняться на глубину до 3 дней, поэтому при каждом запуске
-# перечитывается окно [LOAD_DATE - 3 дня; LOAD_DATE) по order_created_at.
-# Если приёмник пуст (первый запуск) - грузим таблицу целиком.
-#
-# Почему нужен partitionOverwriteMode=dynamic: в обычном (static) режиме
-# mode("overwrite") удалил бы ВЕСЬ каталог raw/orders и оставил бы в нём только
-# 3 дня из текущего окна - вся история пропала бы. В dynamic-режиме Spark
-# перезаписывает только те партиции order_created_dt, которые есть в записываемом
-# DataFrame (дни окна), а остальные не трогает. Повторный запуск с той же датой
-# заменяет те же 3 партиции теми же данными - дубликатов нет, загрузка идемпотентна.
+# raw/orders - инкремент по order_created_at, окно [load_date - 3 дня, load_date)
+# Если в приёмнике пусто - грузим всю таблицу.
+# dynamic нужен, потому что обычный overwrite удалил бы всю папку raw/orders
+# и остались бы только 3 дня окна. С dynamic перезаписываются только партиции
+# order_created_dt, которые есть в df, остальные не трогаются -> повторный запуск без дублей.
 
 import argparse
 import os
@@ -29,7 +22,7 @@ PG = dict(
 
 BUCKET = 'de-course'
 ORDERS_PATH = f"s3a://{BUCKET}/raw/orders"
-DEPTH_DAYS = 3  # глубина, на которую могут меняться данные в источнике
+DEPTH_DAYS = 3
 
 
 def sink_has_data(spark: SparkSession, path: str) -> bool:
@@ -47,7 +40,7 @@ spark = (
     .config("spark.hadoop.fs.s3a.secret.key", os.environ.get('MINIO_ROOT_PASSWORD'))
     .config("spark.hadoop.fs.s3a.path.style.access", "true")
     .config("spark.hadoop.fs.s3a.connection.ssl.enabled", "false")
-    .config("spark.sql.sources.partitionOverwriteMode", "dynamic")  # перезапись только затронутых партиций
+    .config("spark.sql.sources.partitionOverwriteMode", "dynamic")
     .getOrCreate()
 )
 spark.sparkContext.setLogLevel("WARN")
@@ -76,7 +69,6 @@ else:
     print("Данных в приёмнике нет - полная загрузка таблицы")
     where = ""
 
-# Фильтр выполняется на стороне PostgreSQL: Spark отправит query как подзапрос
 query = f"""
     SELECT order_id
          , customer_id
@@ -94,10 +86,8 @@ df_orders = (
     .load()
 )
 
-# Партиционирование: order_created_dt = date(order_created_at)
 df_orders = df_orders.withColumn("order_created_dt", F.to_date("order_created_at"))
 
-# dynamic overwrite: перезаписываются только партиции окна, история не трогается
 (
     df_orders.write
     .format("parquet")

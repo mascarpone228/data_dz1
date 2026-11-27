@@ -1,15 +1,4 @@
-# Задача 2.4. fct_orders - витрина заказов для аналитиков, без тестовых заказов.
-#
-# SQL-эталон:
-#   select order_id, customer_id, order_date, ordered_at, order_status, order_amount,
-#          paid_amount, refunded_amount, net_paid_amount, successful_payments_count,
-#          first_paid_at, is_confirmed
-#   from int_orders_with_payments
-#   where not is_test_order
-#
-# Фильтр ставим ДО select: результат тот же, но в проекцию идёт меньше строк.
-# Источник читаем за окно [LOAD_DATE - 3 дня; LOAD_DATE) по партициям order_date,
-# пишем с тем же партиционированием по order_date (dynamic overwrite).
+# fct_orders - int_orders_with_payments без тестовых заказов, 12 колонок, партиция order_date
 
 import argparse
 import os
@@ -32,7 +21,7 @@ spark = (
     .config("spark.hadoop.fs.s3a.secret.key", os.environ.get('MINIO_ROOT_PASSWORD'))
     .config("spark.hadoop.fs.s3a.path.style.access", "true")
     .config("spark.hadoop.fs.s3a.connection.ssl.enabled", "false")
-    .config("spark.sql.sources.partitionOverwriteMode", "dynamic")  # перезапись только затронутых партиций
+    .config("spark.sql.sources.partitionOverwriteMode", "dynamic")
     .getOrCreate()
 )
 spark.sparkContext.setLogLevel("WARN")
@@ -44,7 +33,6 @@ args = parser.parse_args()
 load_date = datetime.strptime(args.load_date, "%Y-%m-%d").date()
 start_date = load_date - timedelta(days=DEPTH_DAYS)
 
-# source: int_orders_with_payments за окно (partition pruning по order_date)
 df_int = (
     spark.read.parquet(INT_ORDERS_WITH_PAYMENTS_PATH)
     .filter((F.col("order_date") >= start_date) & (F.col("order_date") < load_date))
@@ -52,7 +40,7 @@ df_int = (
 
 df_fct_orders = (
     df_int
-    .filter(~F.col("is_test_order"))  # where not is_test_order - до select, дешевле
+    .filter(~F.col("is_test_order"))
     .select(
         F.col("order_id"),
         F.col("customer_id"),
@@ -69,7 +57,6 @@ df_fct_orders = (
     )
 )
 
-# партиционирование по order_date наследуется от источника
 (
     df_fct_orders.write
     .format("parquet")

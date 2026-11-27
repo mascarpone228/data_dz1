@@ -195,7 +195,7 @@ def check_int_orders_with_payments(spark, load_date, s, e):
         assert row["first_paid_at"] is None, "first_paid_at должен быть NULL"
         assert row["is_confirmed"] == False, "is_confirmed должен быть false"
 
-    # заказы без платежей - все: счётчики/суммы 0, first_paid_at NULL, is_confirmed false
+    # все заказы без платежей
     bad_no_pay = df_window.filter(
         (F.col("successful_payments_count") == 0)
         & ((F.col("paid_amount") != 0) | F.col("first_paid_at").isNotNull() | F.col("is_confirmed"))
@@ -208,9 +208,7 @@ def check_int_orders_with_payments(spark, load_date, s, e):
     ).count()
     assert nulls == 0, f"NULL в счётчиках/суммах после LEFT JOIN (не сработал coalesce): {nulls}"
 
-    # корректность агрегатов: независимый пересчёт из stg_payments за то же окно + pending.
-    # refunded_amount считаем другим способом - sum(-amount) по строкам - и сверяем
-    # с -sum(amount) из пайплайна (самопроверка из требования 4 задачи 2.3)
+    # пересчитываем агрегаты из stg_payments и сравниваем (refunded тут через sum(-amount))
     pay = (spark.read.parquet(P("staging/stg_payments"))
            .filter(((F.col("paid_dt") >= s) & (F.col("paid_dt") < e)) | F.col("paid_dt").isNull()))
     ok = (F.col("payment_status") == "success") & (~F.col("is_refund"))
@@ -256,7 +254,7 @@ def check_fct_orders(spark, load_date, s, e):
         f"ожидалось {n_expected} строк за окно, получено {df_window.count()}"
     dups = df_window.groupBy("order_id", "order_date").count().filter("count > 1").count()
     assert dups == 0, f"дубликаты (order_id, order_date) в окне: {dups}"
-    # тестовых заказов в витрине быть не должно (в fct нет is_test_order - сверяем по id)
+    # тестовых заказов быть не должно
     test_ids = df_int.filter(F.col("is_test_order")).select("order_id")
     n_test = df_window.join(test_ids, on="order_id", how="inner").count()
     assert n_test == 0, f"в витрине остались тестовые заказы: {n_test}"
@@ -293,7 +291,7 @@ def append_log(log_file, record):
     if not log_file:
         return
     log_dir = os.path.dirname(log_file)
-    if log_dir:  # при --log-file checks.log dirname пустой, makedirs("") упал бы
+    if log_dir:
         os.makedirs(log_dir, exist_ok=True)
     with open(log_file, "a", encoding="utf-8") as f:
         f.write(json.dumps(record, ensure_ascii=False) + "\n")

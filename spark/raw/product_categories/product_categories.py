@@ -1,9 +1,5 @@
-# Задача 1.5. raw/product_categories - полный снимок справочника-иерархии категорий.
-#
-# Иерархию нельзя грузить частями: если перечитать только изменённые категории,
-# ссылки parent_category_id могут указать на строки из старого снимка. Справочник
-# маленький, поэтому каждый запуск перечитывает его целиком и полностью перезаписывает
-# приёмник (overwrite без partitionBy). where и sink_has_data не нужны.
+# raw/product_categories - полный снимок, overwrite без partitionBy
+# (иерархию категорий частями грузить нельзя, parent_category_id может ссылаться на старые строки)
 
 import os
 
@@ -39,7 +35,6 @@ jdbc = dict(
     driver='org.postgresql.Driver',
 )
 
-# Полный снимок всех колонок, без where
 query = """
     SELECT category_id
          , parent_category_id
@@ -54,7 +49,6 @@ df_product_categories = (
     .load()
 )
 
-# Полная перезапись: overwrite без partitionBy
 (
     df_product_categories.write
     .format("parquet")

@@ -1,10 +1,5 @@
-# Задача 1.4. raw/events - инкремент по дате события.
-#
-# По аналогии с raw/orders: если приёмник пуст - полная загрузка, иначе
-# перечитываем окно [LOAD_DATE - 3 дня; LOAD_DATE) по event_time.
-# Партиционирование: event_dt = date(event_time). event_time NOT NULL, поэтому
-# event_dt никогда не бывает NULL и партиции __HIVE_DEFAULT_PARTITION__ не будет.
-# dynamic overwrite перезаписывает только дни окна - повторный запуск идемпотентен.
+# raw/events - как orders, только по event_time, партиция event_dt
+# event_time NOT NULL, поэтому default-партиции тут не будет.
 
 import argparse
 import os
@@ -24,7 +19,7 @@ PG = dict(
 
 BUCKET = 'de-course'
 EVENTS_PATH = f"s3a://{BUCKET}/raw/events"
-DEPTH_DAYS = 3  # глубина, на которую могут меняться данные в источнике
+DEPTH_DAYS = 3
 
 
 def sink_has_data(spark: SparkSession, path: str) -> bool:
@@ -42,7 +37,7 @@ spark = (
     .config("spark.hadoop.fs.s3a.secret.key", os.environ.get('MINIO_ROOT_PASSWORD'))
     .config("spark.hadoop.fs.s3a.path.style.access", "true")
     .config("spark.hadoop.fs.s3a.connection.ssl.enabled", "false")
-    .config("spark.sql.sources.partitionOverwriteMode", "dynamic")  # перезапись только затронутых партиций
+    .config("spark.sql.sources.partitionOverwriteMode", "dynamic")
     .getOrCreate()
 )
 spark.sparkContext.setLogLevel("WARN")
@@ -89,7 +84,6 @@ df_events = (
     .load()
 )
 
-# Партиционирование: event_dt = date(event_time); event_time NOT NULL -> default-партиции нет
 df_events = df_events.withColumn("event_dt", F.to_date("event_time"))
 
 (

@@ -1,8 +1,4 @@
-# Задача 1.5. raw/products - полный снимок справочника товаров.
-#
-# Справочник маленький: каждый запуск перечитывает его целиком и полностью
-# перезаписывает приёмник (overwrite без partitionBy). where и sink_has_data не нужны,
-# окно "3 дня" не применяется - полный снимок и так захватывает все изменения.
+# raw/products - полный снимок справочника, overwrite без partitionBy
 
 import os
 
@@ -38,7 +34,6 @@ jdbc = dict(
     driver='org.postgresql.Driver',
 )
 
-# Полный снимок всех колонок, без where
 query = """
     SELECT product_id
          , category
@@ -54,7 +49,6 @@ df_products = (
     .load()
 )
 
-# Полная перезапись: overwrite без partitionBy
 (
     df_products.write
     .format("parquet")

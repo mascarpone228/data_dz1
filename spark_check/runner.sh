@@ -1,15 +1,10 @@
 #!/usr/bin/env bash
-# Прогон пайплайна с проверками за несколько дат подряд.
+# Прогоняет run_check.sh за несколько дат по очереди.
 #
 # Использование:
-#   bash runner.sh                                # два прогона: 2026-03-05, затем 2026-03-06
-#   bash runner.sh 2026-03-05 [2026-03-06 ...]    # прогоны по указанным датам по порядку
+#   bash runner.sh                     # 2026-03-05, затем 2026-03-06
+#   bash runner.sh 2026-03-05 [2026-03-06 ...]
 #
-# Работает и внутри ubuntu-vm (как в задании), и с локальной машины:
-#   docker exec ubuntu-vm bash -c 'bash /home/student/study/store_hse/spark_check/runner.sh'
-#   bash spark_check/runner.sh      # с хоста: сам зайдёт в контейнер через docker exec
-#
-# Каждая дата - отдельный полный запуск пайплайна (raw -> staging -> intermediate -> marts).
 # Лог общий: checks.log (записи различаются по run_id и load_date).
 
 CONTAINER_DIR="/home/student/study/store_hse/spark_check"
@@ -20,7 +15,7 @@ if [[ ${#DATES[@]} -eq 0 ]]; then
   DATES=(2026-03-05 2026-03-06)
 fi
 
-# Внутри контейнера есть spark-submit - запускаем напрямую; на хосте его нет - через docker exec
+# внутри ubuntu-vm запускаем напрямую, с хоста - через docker exec
 run_one() {
   local d="$1"
   if command -v spark-submit >/dev/null 2>&1 || [[ -x /opt/spark/bin/spark-submit ]]; then

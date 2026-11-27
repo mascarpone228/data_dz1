@@ -1,22 +1,11 @@
-# Задача 1.3. raw/payments - инкремент по дате платежа.
-#
-# Подвох: paid_at может быть NULL - платёж ещё не проведён (pending). Такие строки
-# не попадают ни в какое окно по дате, а их статус может смениться в любой момент.
-# Поэтому pending-платежи перечитываются при КАЖДОМ запуске, независимо от окна:
-#     WHERE (paid_at >= start AND paid_at < load_date) OR paid_at IS NULL
-# Скобки обязательны: AND сильнее OR. Без скобок условие читалось бы как
-#     paid_at >= start AND (paid_at < load_date OR paid_at IS NULL)
-# и NULL-строки отсеивались бы первым сравнением (NULL >= start -> NULL -> не true).
-#
-# Партиционирование: paid_dt = date(paid_at). Для pending paid_at IS NULL, значит и
-# paid_dt IS NULL - Spark кладёт такие строки в служебную партицию
-# paid_dt=__HIVE_DEFAULT_PARTITION__ (при чтении paid_dt снова становится NULL).
-#
-# Почему нужен partitionOverwriteMode=dynamic: как в orders, перезаписываются только
-# партиции, которые есть в DataFrame: дни окна + __HIVE_DEFAULT_PARTITION__.
-# Остальная история не трогается. Default-партиция при этом каждый раз заменяется
-# целиком текущим списком pending: платёж, который провели, из неё исчезнет и
-# появится в партиции своего дня - дублей между партициями не будет.
+# raw/payments - инкремент по paid_at + все платежи с paid_at IS NULL (pending)
+# pending берём всегда, у них нет даты и статус может поменяться в любой момент.
+# Окно в скобках, т.к. AND выполняется раньше OR.
+# Строки с paid_at IS NULL получают paid_dt = NULL и попадают в партицию
+# paid_dt=__HIVE_DEFAULT_PARTITION__.
+# dynamic нужен как в orders: перезаписываются только дни окна и default-партиция,
+# остальная история остается. default-партиция каждый раз заменяется целиком,
+# поэтому проведенный платеж из нее пропадет и не задублируется.
 
 import argparse
 import os
@@ -36,7 +25,7 @@ PG = dict(
 
 BUCKET = 'de-course'
 PAYMENTS_PATH = f"s3a://{BUCKET}/raw/payments"
-DEPTH_DAYS = 3  # глубина, на которую могут меняться данные в источнике
+DEPTH_DAYS = 3
 
 
 def sink_has_data(spark: SparkSession, path: str) -> bool:
@@ -54,7 +43,7 @@ spark = (
     .config("spark.hadoop.fs.s3a.secret.key", os.environ.get('MINIO_ROOT_PASSWORD'))
     .config("spark.hadoop.fs.s3a.path.style.access", "true")
     .config("spark.hadoop.fs.s3a.connection.ssl.enabled", "false")
-    .config("spark.sql.sources.partitionOverwriteMode", "dynamic")  # перезапись только затронутых партиций
+    .config("spark.sql.sources.partitionOverwriteMode", "dynamic")
     .getOrCreate()
 )
 spark.sparkContext.setLogLevel("WARN")
@@ -101,10 +90,8 @@ df_payments = (
     .load()
 )
 
-# Партиционирование: paid_dt = date(paid_at); pending -> __HIVE_DEFAULT_PARTITION__
 df_payments = df_payments.withColumn("paid_dt", F.to_date("paid_at"))
 
-# dynamic overwrite: перезаписываются только партиции окна и default-партиция
 (
     df_payments.write
     .format("parquet")

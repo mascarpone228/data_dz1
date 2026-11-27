@@ -1,10 +1,6 @@
-#!/usr/bin/env bash
-# Запуск с локальной машины:
+# Запуск загрузки с локальной машины:
 # docker exec ubuntu-vm bash -c \
 #   'cd /home/student/study/store_hse/spark/raw/products && bash products.sh'
-
-set -euo pipefail
-cd "$(dirname "$0")"
 
 spark-submit \
   --master spark://spark-master:7077 \

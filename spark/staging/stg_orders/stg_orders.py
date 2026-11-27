@@ -1,18 +1,5 @@
-# Задача 2.1. stg_orders - очищенная модель заказов поверх raw/orders.
-#
-# SQL-эталон:
-#   select order_id, customer_id,
-#          order_created_at       as ordered_at,
-#          order_created_at::date as order_date,
-#          status                 as order_status,
-#          total_amount           as order_amount,
-#          status = 'test'        as is_test_order
-#   from orders
-#
-# Читаем только партиции окна [LOAD_DATE - 3 дня; LOAD_DATE) - фильтр по колонке
-# партиционирования order_created_dt даёт partition pruning (Spark не открывает
-# остальные каталоги). Запись - dynamic overwrite по order_date: перезаписываются
-# только дни окна, повторный запуск идемпотентен.
+# stg_orders - читаем raw/orders за окно (фильтр по партиции order_created_dt),
+# пишем по order_date с dynamic overwrite
 
 import argparse
 import os
@@ -35,7 +22,7 @@ spark = (
     .config("spark.hadoop.fs.s3a.secret.key", os.environ.get('MINIO_ROOT_PASSWORD'))
     .config("spark.hadoop.fs.s3a.path.style.access", "true")
     .config("spark.hadoop.fs.s3a.connection.ssl.enabled", "false")
-    .config("spark.sql.sources.partitionOverwriteMode", "dynamic")  # перезапись только затронутых партиций
+    .config("spark.sql.sources.partitionOverwriteMode", "dynamic")
     .getOrCreate()
 )
 spark.sparkContext.setLogLevel("WARN")
@@ -47,7 +34,6 @@ args = parser.parse_args()
 load_date = datetime.strptime(args.load_date, "%Y-%m-%d").date()
 start_date = load_date - timedelta(days=DEPTH_DAYS)
 
-# source: raw/orders (партиционирован по order_created_dt), partition pruning по окну
 df_orders = (
     spark.read.parquet(RAW_ORDERS_PATH)
     .filter((F.col("order_created_dt") >= start_date) & (F.col("order_created_dt") < load_date))
@@ -66,7 +52,6 @@ df_stg_orders = (
     )
 )
 
-# dynamic overwrite перезапишет только партиции текущего окна - идемпотентно
 (
     df_stg_orders.write
     .format("parquet")

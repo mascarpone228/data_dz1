@@ -1,17 +1,5 @@
-# Задача 2.2. stg_payments - очищенная модель платежей поверх raw/payments.
-#
-# SQL-эталон:
-#   select payment_id, order_id, paid_at, payment_status, amount,
-#          payment_status = 'success' and amount < 0 as is_refund
-#   from payments
-#
-# is_refund - ОДНО boolean-условие из двух сравнений, соединённых через &
-# (каждый операнд в скобках: в Python & сильнее ==).
-#
-# Читаем партиции окна [LOAD_DATE - 3 дня; LOAD_DATE) по paid_dt + всегда
-# pending-платежи (paid_dt IS NULL -> __HIVE_DEFAULT_PARTITION__): их статус может
-# смениться в любой момент. Запись - dynamic overwrite по paid_dt: перезаписываются
-# дни окна и default-партиция, остальная история не трогается.
+# stg_payments - читаем raw/payments за окно + pending (paid_dt IS NULL),
+# пишем по paid_dt с dynamic overwrite
 
 import argparse
 import os
@@ -34,7 +22,7 @@ spark = (
     .config("spark.hadoop.fs.s3a.secret.key", os.environ.get('MINIO_ROOT_PASSWORD'))
     .config("spark.hadoop.fs.s3a.path.style.access", "true")
     .config("spark.hadoop.fs.s3a.connection.ssl.enabled", "false")
-    .config("spark.sql.sources.partitionOverwriteMode", "dynamic")  # перезапись только затронутых партиций
+    .config("spark.sql.sources.partitionOverwriteMode", "dynamic")
     .getOrCreate()
 )
 spark.sparkContext.setLogLevel("WARN")
@@ -46,8 +34,6 @@ args = parser.parse_args()
 load_date = datetime.strptime(args.load_date, "%Y-%m-%d").date()
 start_date = load_date - timedelta(days=DEPTH_DAYS)
 
-# source: raw/payments (партиционирован по paid_dt), partition pruning по окну.
-# pending-платежи (paid_dt IS NULL) перечитываем ВСЕГДА
 df_payments = (
     spark.read.parquet(RAW_PAYMENTS_PATH)
     .filter(
@@ -67,10 +53,8 @@ df_stg_payments = (
     )
 )
 
-# Колонка партиционирования: paid_at IS NULL -> партиция __HIVE_DEFAULT_PARTITION__
 df_stg_payments = df_stg_payments.withColumn("paid_dt", F.to_date("paid_at"))
 
-# dynamic overwrite перезапишет только партиции окна (+ default-партицию)
 (
     df_stg_payments.write
     .format("parquet")
